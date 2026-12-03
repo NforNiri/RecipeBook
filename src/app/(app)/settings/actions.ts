@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { createClient } from "@supabase/supabase-js";
 import { createServerSupabaseClient, getServerProfile } from "@/lib/db/server";
+import { generateShareId } from "@/lib/utils/share-id";
 
 // ─── Guard ────────────────────────────────────────────────────────────────────
 
@@ -169,5 +170,77 @@ export async function updateDisplayName(
   if (error) return { ok: false, error: error.message };
 
   revalidatePath("/settings");
+  return { ok: true };
+}
+
+// ─── Cookbook-wide share ─────────────────────────────────────────────────────
+
+export type CookbookShareResult =
+  | { ok: true; shareId: string }
+  | { ok: false; error: string };
+
+export async function enableCookbookShare(): Promise<CookbookShareResult> {
+  const profile = await requireOwner();
+  const supabase = await createServerSupabaseClient();
+  const shareId = generateShareId();
+
+  const { error } = await supabase.from("cookbook_shares").insert({
+    owner_id: profile.id,
+    share_id: shareId,
+  });
+
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/settings");
+  return { ok: true, shareId };
+}
+
+export async function rotateCookbookShare(): Promise<CookbookShareResult> {
+  const profile = await requireOwner();
+  const supabase = await createServerSupabaseClient();
+
+  const { data: existing } = await supabase
+    .from("cookbook_shares")
+    .select("share_id")
+    .eq("owner_id", profile.id)
+    .maybeSingle();
+
+  if (!existing) return { ok: false, error: "Cookbook sharing is not enabled" };
+
+  const shareId = generateShareId();
+  const { error } = await supabase
+    .from("cookbook_shares")
+    .update({ share_id: shareId })
+    .eq("owner_id", profile.id);
+
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/settings");
+  revalidatePath(`/c/${existing.share_id}`);
+  return { ok: true, shareId };
+}
+
+export async function disableCookbookShare(): Promise<{
+  ok: boolean;
+  error?: string;
+}> {
+  const profile = await requireOwner();
+  const supabase = await createServerSupabaseClient();
+
+  const { data: existing } = await supabase
+    .from("cookbook_shares")
+    .select("share_id")
+    .eq("owner_id", profile.id)
+    .maybeSingle();
+
+  const { error } = await supabase
+    .from("cookbook_shares")
+    .delete()
+    .eq("owner_id", profile.id);
+
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/settings");
+  if (existing?.share_id) revalidatePath(`/c/${existing.share_id}`);
   return { ok: true };
 }

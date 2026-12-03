@@ -37,11 +37,12 @@ export async function proxy(request: NextRequest) {
 
   const { pathname } = request.nextUrl;
 
-  // Public routes: /login, /callback (auth), /r/* (guest share), Next.js internals
+  // Public routes: /login, /callback (auth), /r/* and /c/* (guest shares)
   const isPublic =
     pathname.startsWith("/login") ||
     pathname.startsWith("/callback") ||
     pathname.startsWith("/r/") ||
+    pathname.startsWith("/c/") ||
     pathname.startsWith("/_next") ||
     pathname.startsWith("/api/auth") ||
     pathname === "/favicon.ico";

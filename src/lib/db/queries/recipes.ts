@@ -226,15 +226,19 @@ export async function getRecipeBySlug(slug: string): Promise<Recipe | null> {
   return rowToRecipe(data);
 }
 
+function createAnonClient() {
+  return createClient<Database>(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+  );
+}
+
 /**
  * Fetches a public recipe by its share ID using the anon client (no auth).
  * Only returns the recipe if is_public = true (enforced by RLS).
  */
 export async function getRecipeByShareId(shareId: string): Promise<Recipe | null> {
-  const supabase = createClient<Database>(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  );
+  const supabase = createAnonClient();
 
   const { data } = await supabase
     .from("recipes")
@@ -286,4 +290,81 @@ export async function getOwnerTags(): Promise<string[]> {
 
   const all = data.flatMap((r) => r.tags as string[]);
   return [...new Set(all)].sort();
+}
+
+export interface CookbookShare {
+  ownerDisplayName: string | null;
+  recipes: RecipeCard[];
+}
+
+/**
+ * Public cookbook index. Returns null when the share id is unknown.
+ * Recipes include private ones — the share id is the access grant.
+ */
+export async function getCookbookShare(
+  shareId: string
+): Promise<CookbookShare | null> {
+  const supabase = createAnonClient();
+  const { data: meta, error: metaError } = await supabase.rpc(
+    "get_cookbook_share_meta",
+    { _share_id: shareId }
+  );
+
+  if (metaError) {
+    console.error("[getCookbookShare]", metaError.message);
+    return null;
+  }
+
+  const metaRow = meta?.[0];
+  if (!metaRow) return null;
+
+  const { data: rows, error } = await supabase.rpc("get_cookbook_recipes", {
+    _share_id: shareId,
+  });
+
+  if (error) {
+    console.error("[getCookbookShare] recipes", error.message);
+    return null;
+  }
+
+  const recipes: RecipeCard[] = (rows ?? []).map((row) => ({
+    id: row.id,
+    slug: row.slug,
+    title: row.title,
+    description: row.description,
+    heroImageUrl: row.hero_image_url,
+    category: row.category,
+    tags: row.tags,
+    prepMinutes: row.prep_minutes,
+    cookMinutes: row.cook_minutes,
+    servings: row.servings,
+    createdAt: row.created_at,
+  }));
+
+  return {
+    ownerDisplayName: metaRow.owner_display_name,
+    recipes,
+  };
+}
+
+/** One recipe inside a cookbook share. Null when the share or slug is unknown. */
+export async function getCookbookRecipe(
+  shareId: string,
+  slug: string
+): Promise<Recipe | null> {
+  const supabase = createAnonClient();
+  const { data, error } = await supabase.rpc("get_cookbook_recipe", {
+    _share_id: shareId,
+    _slug: slug,
+  });
+
+  if (error) {
+    console.error("[getCookbookRecipe]", error.message);
+    return null;
+  }
+
+  if (!data) return null;
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) return null;
+  return rowToRecipe(row);
 }

@@ -5,6 +5,7 @@ import { getServerProfile, createServerSupabaseClient } from "@/lib/db/server";
 import { InviteForm } from "./invite-form";
 import { InviteList } from "./invite-list";
 import { AccountForm } from "./account-form";
+import { CookbookShareSection } from "./cookbook-share-section";
 
 export const metadata = { title: "Settings" };
 
@@ -19,6 +20,12 @@ export default async function SettingsPage() {
     .from("invites")
     .select("id, email, created_at")
     .order("created_at", { ascending: true });
+
+  const { data: cookbookShare, error: cookbookShareError } = await supabase
+    .from("cookbook_shares")
+    .select("share_id")
+    .eq("owner_id", profile.id)
+    .maybeSingle();
 
   return (
     <div
@@ -63,6 +70,41 @@ export default async function SettingsPage() {
       <section style={{ marginBottom: "2.5rem" }}>
         <SectionHeading>Invited members</SectionHeading>
         <InviteList invites={invites ?? []} />
+      </section>
+
+      {/* ── Whole cookbook share ─────────────────────────────── */}
+      <section style={{ marginBottom: "2.5rem" }}>
+        <SectionHeading>Share the cookbook</SectionHeading>
+        <p
+          style={{
+            fontFamily: "var(--font-source-serif, Georgia, serif)",
+            fontSize: "0.9375rem",
+            color: "var(--ink-secondary)",
+            lineHeight: 1.6,
+            marginBottom: "1rem",
+          }}
+        >
+          One link to the whole book. Guests can browse every recipe, including
+          ones that are not shared on their own.
+        </p>
+        {cookbookShareError ? (
+          <p
+            style={{
+              fontFamily: "var(--font-inter, sans-serif)",
+              fontSize: "0.875rem",
+              color: "var(--status-danger)",
+              lineHeight: 1.5,
+            }}
+          >
+            Cookbook sharing isn&apos;t available yet. Run{" "}
+            <code style={{ fontSize: "0.8125rem" }}>
+              supabase/migrations/0004_cookbook_shares.sql
+            </code>{" "}
+            in the Supabase SQL editor, then reload this page.
+          </p>
+        ) : (
+          <CookbookShareSection currentShareId={cookbookShare?.share_id ?? null} />
+        )}
       </section>
 
       {/* ── Account ───────────────────────────────────────────── */}

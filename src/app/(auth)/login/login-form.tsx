@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { createBrowserClient } from "@/lib/db/client";
+import { createAuthProvider } from "@/lib/auth";
+
+const devPasswordLogin = process.env.NEXT_PUBLIC_DEV_PASSWORD_LOGIN === "1";
 
 export default function LoginForm({
   initialError,
@@ -16,41 +18,52 @@ export default function LoginForm({
   const [status, setStatus] = useState<"idle" | "loading" | "sent" | "error">(
     initialError ? "error" : "idle"
   );
+  const [pending, setPending] = useState<"google" | "email" | null>(null);
   const [errorMessage, setErrorMessage] = useState(initialError ?? "");
+
+  async function handleGoogle() {
+    setStatus("loading");
+    setPending("google");
+    setErrorMessage("");
+    try {
+      await createAuthProvider().signInWithGoogle(
+        `${window.location.origin}/callback`
+      );
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : "Something went wrong."
+      );
+      setStatus("error");
+      setPending(null);
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!email.trim()) return;
 
     setStatus("loading");
+    setPending("email");
     setErrorMessage("");
 
     try {
-      const supabase = createBrowserClient();
+      const auth = createAuthProvider();
+      const redirectTo = `${window.location.origin}/callback`;
 
-      if (usePassword) {
-        const { error } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
-          password,
-        });
-        if (error) throw error;
+      if (devPasswordLogin && usePassword) {
+        await auth.signInWithPassword(email.trim(), password);
         window.location.href = "/";
         return;
       }
 
-      const redirectTo = `${window.location.origin}/callback`;
-      const { error } = await supabase.auth.signInWithOtp({
-        email: email.trim(),
-        options: { emailRedirectTo: redirectTo },
-      });
-
-      if (error) throw error;
+      await auth.signInWithMagicLink(email.trim(), redirectTo);
       setStatus("sent");
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : "Something went wrong."
       );
       setStatus("error");
+      setPending(null);
     }
   }
 
@@ -159,7 +172,8 @@ export default function LoginForm({
             >
               We sent a sign-in link to{" "}
               <strong style={{ color: "var(--ink-primary)" }}>{email}</strong>.
-              Click it and you&rsquo;re in.
+              Open it on this same device. A link opened from another phone
+              or by your email app&rsquo;s preview will not sign you in.
             </p>
             <button
               onClick={() => setStatus("idle")}
@@ -178,6 +192,54 @@ export default function LoginForm({
             </button>
           </div>
         ) : (
+          <>
+            <button
+              type="button"
+              onClick={handleGoogle}
+              disabled={status === "loading"}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: "0.625rem",
+                width: "100%",
+                padding: "0.75rem 1rem",
+                fontFamily: "var(--font-inter, sans-serif)",
+                fontSize: "1rem",
+                fontWeight: 600,
+                color: "var(--ink-primary)",
+                backgroundColor: "var(--bg-canvas)",
+                border: "1px solid var(--border-default)",
+                borderRadius: "var(--radius-md)",
+                cursor: status === "loading" ? "not-allowed" : "pointer",
+                marginBottom: "1.25rem",
+              }}
+            >
+              <GoogleMark />
+              {pending === "google" ? "Redirecting…" : "Continue with Google"}
+            </button>
+
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "0.75rem",
+                marginBottom: "1.25rem",
+              }}
+            >
+              <span style={{ flex: 1, height: 1, backgroundColor: "var(--border-default)" }} />
+              <span
+                style={{
+                  fontFamily: "var(--font-inter, sans-serif)",
+                  fontSize: "0.8125rem",
+                  color: "var(--ink-tertiary)",
+                }}
+              >
+                or use email
+              </span>
+              <span style={{ flex: 1, height: 1, backgroundColor: "var(--border-default)" }} />
+            </div>
+
           <form onSubmit={handleSubmit}>
             <label
               htmlFor="email"
@@ -225,7 +287,7 @@ export default function LoginForm({
               }
             />
 
-            {/* Password toggle for dev bypass */}
+            {devPasswordLogin && (
             <button
               type="button"
               onClick={() => setUsePassword((v) => !v)}
@@ -244,6 +306,7 @@ export default function LoginForm({
             >
               {usePassword ? "Use magic link instead" : "Sign in with password"}
             </button>
+            )}
 
             {usePassword && (
               <>
@@ -329,13 +392,41 @@ export default function LoginForm({
                 transition: "background-color var(--duration-fast)",
               }}
             >
-              {status === "loading"
-                ? usePassword ? "Signing in…" : "Sending…"
-                : usePassword ? "Sign in" : "Send sign-in link"}
+              {pending === "email"
+                ? devPasswordLogin && usePassword
+                  ? "Signing in…"
+                  : "Sending…"
+                : devPasswordLogin && usePassword
+                  ? "Sign in"
+                  : "Send sign-in link"}
             </button>
           </form>
+          </>
         )}
       </div>
     </div>
+  );
+}
+
+function GoogleMark() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.259h2.908c1.702-1.567 2.684-3.875 2.684-6.615z"
+      />
+      <path
+        fill="#34A853"
+        d="M9 18c2.43 0 4.467-.806 5.956-2.184l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M3.964 10.706A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.706V4.962H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.038l3.007-2.332z"
+      />
+      <path
+        fill="#EA4335"
+        d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.962L3.964 7.294C4.672 5.163 6.656 3.58 9 3.58z"
+      />
+    </svg>
   );
 }

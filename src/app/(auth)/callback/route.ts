@@ -3,12 +3,11 @@ import { NextResponse, type NextRequest } from "next/server";
 import type { Database } from "@/types/db";
 
 /**
- * Supabase magic-link callback handler with invite gate.
+ * Supabase auth callback for magic links and Google OAuth.
  *
- * After exchanging the code for a session we check whether the newly
- * signed-in user is the owner or is present in the `invites` allow-list.
- * If neither condition holds, we sign them out immediately and redirect to
- * /login?error=invite-only with a friendly message.
+ * Order: exchange the code (cookies are written onto successResponse) →
+ * allow the owner or an invited email → otherwise delete that new account,
+ * clear the cookies, and redirect to /login?error=invite-only.
  *
  * The redirect response is created first so that Supabase can set the session
  * cookies directly on it — if we used next/headers cookies() and returned a
@@ -41,6 +40,13 @@ export async function GET(request: NextRequest) {
 
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (error) {
+      const safeUrl = new URL(request.url);
+      safeUrl.searchParams.delete("code");
+      console.error(
+        "[callback] exchangeCodeForSession failed:",
+        error.message,
+        safeUrl.toString()
+      );
       return NextResponse.redirect(`${origin}/login?error=auth_callback_failed`);
     }
 
@@ -72,7 +78,17 @@ export async function GET(request: NextRequest) {
           .maybeSingle();
 
         if (!invite) {
-          // Not invited — sign out and redirect with a clear error.
+          // Not invited. Delete the account this sign-in just created, then
+          // clear the session cookies and send them back to the login page.
+          const { error: deleteError } = await supabase.rpc(
+            "delete_rejected_signup"
+          );
+          if (deleteError) {
+            console.error(
+              "[callback] failed to delete rejected signup:",
+              deleteError.message
+            );
+          }
           await supabase.auth.signOut();
           const blockedResponse = NextResponse.redirect(
             `${origin}/login?error=invite-only`

@@ -233,6 +233,22 @@ export type Database = {
         };
         Relationships: [];
       };
+      cookbook_shares: {
+        Row: {
+          owner_id: string;
+          share_id: string;
+          created_at: string;
+        };
+        Insert: {
+          owner_id: string;
+          share_id: string;
+          created_at?: string;
+        };
+        Update: {
+          share_id?: string;
+        };
+        Relationships: [];
+      };
       ai_jobs: {
         Row: {
           id: string;
@@ -272,7 +288,22 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
-      [_ in never]: never;
+      get_cookbook_share_meta: {
+        Args: { _share_id: string };
+        Returns: { owner_display_name: string | null }[];
+      };
+      get_cookbook_recipes: {
+        Args: { _share_id: string };
+        Returns: Database["public"]["Tables"]["recipes"]["Row"][];
+      };
+      get_cookbook_recipe: {
+        Args: { _share_id: string; _slug: string };
+        Returns: Database["public"]["Tables"]["recipes"]["Row"];
+      };
+      delete_rejected_signup: {
+        Args: Record<string, never>;
+        Returns: undefined;
+      };
     };
     Enums: {
       [_ in never]: never;

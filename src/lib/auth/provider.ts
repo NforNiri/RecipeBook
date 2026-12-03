@@ -19,6 +19,12 @@ export interface AuthProvider {
   /** Sends a magic-link email. Throws on error. */
   signInWithMagicLink(email: string, redirectTo: string): Promise<void>;
 
+  /** Starts the Google OAuth redirect. Throws on error. */
+  signInWithGoogle(redirectTo: string): Promise<void>;
+
+  /** Email and password sign-in. Used only for the local dev bypass. */
+  signInWithPassword(email: string, password: string): Promise<void>;
+
   /** Signs the current user out. */
   signOut(): Promise<void>;
 

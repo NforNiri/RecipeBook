@@ -45,6 +45,22 @@ export function createSupabaseAuthProvider(): AuthProvider {
       if (error) throw error;
     },
 
+    async signInWithGoogle(redirectTo) {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo },
+      });
+      if (error) throw error;
+    },
+
+    async signInWithPassword(email, password) {
+      const { error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+      if (error) throw error;
+    },
+
     async signOut() {
       const { error } = await supabase.auth.signOut();
       if (error) throw error;

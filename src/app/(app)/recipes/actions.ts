@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createServerSupabaseClient } from "@/lib/db/server";
 import { generateUniqueSlug, isSlugAvailable, validateSlug } from "@/lib/utils/slug";
+import { generateShareId } from "@/lib/utils/share-id";
 import type { Json, RecipeCategory, SourceType } from "@/types/db";
 import type { TiptapDocument, Ingredient } from "@/types/recipe";
 
@@ -160,16 +161,6 @@ export async function upsertRating(
 }
 
 // ── Public sharing ─────────────────────────────────────────────────────────
-
-/** Generates a 12-character URL-safe share ID using the Web Crypto API. */
-function generateShareId(): string {
-  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-  const bytes = new Uint8Array(12);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes)
-    .map((b) => chars[b % chars.length])
-    .join("");
-}
 
 /**
  * Toggles the public visibility of a recipe.

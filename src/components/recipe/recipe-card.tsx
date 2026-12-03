@@ -5,6 +5,8 @@ import { placeholderGradient } from "@/lib/utils/placeholder-gradient";
 
 interface RecipeCardProps {
   recipe: RecipeCardType;
+  /** Prefix for the card link. Defaults to `/recipes`, so the href is `/recipes/[slug]`. */
+  hrefBase?: string;
 }
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -29,13 +31,14 @@ function formatTime(minutes: number | null): string | null {
   return m ? `${h}h ${m}m` : `${h}h`;
 }
 
-export function RecipeCard({ recipe }: RecipeCardProps) {
+export function RecipeCard({ recipe, hrefBase = "/recipes" }: RecipeCardProps) {
   const totalTime = (recipe.prepMinutes ?? 0) + (recipe.cookMinutes ?? 0);
   const timeStr = formatTime(totalTime || null);
+  const href = `${hrefBase.replace(/\/$/, "")}/${recipe.slug}`;
 
   return (
     <Link
-      href={`/recipes/${recipe.slug}`}
+      href={href}
       style={{ textDecoration: "none", display: "block" }}
     >
       <article
